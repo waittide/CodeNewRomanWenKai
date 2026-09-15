@@ -1,0 +1,16 @@
+# 上游源字体（由 ./fetch-sources.sh 下载到 src/，不入库）
+/src/
+# 中间产物（由 build_font.py parts 生成）
+/parts/
+# 构建输出
+/dist/
+*.zip
+
+# Python
+/.venv/
+__pycache__/
+*.py[cod]
+
+# 编辑器/备份
+*.bak
+*.swp

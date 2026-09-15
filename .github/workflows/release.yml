@@ -1,0 +1,58 @@
+name: Release
+
+# 推 v* 标签即发布：拉取并校验上游源字体 -> 构建 8 个字体面 -> 自检 -> 建 Release 上传产物。
+# 也可以在 Actions 页面手动触发，填一个“已存在”的标签（如 v1.0.0）。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已存在的发布标签（形如 v1.0.0）
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 构建并发布字体
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # build.sh 用 git describe 取版本号
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: 缓存上游源字体（键为 fetch-sources.sh 的内容）
+        uses: actions/cache@v6
+        with:
+          path: src
+          key: sources-${{ hashFiles('fetch-sources.sh') }}
+
+      - name: 安装构建依赖
+        run: pip install -r requirements.txt
+
+      - name: 拉取并逐文件校验上游源字体
+        run: ./fetch-sources.sh
+
+      - name: 构建 8 个字体面（内含 check_font.py 自检）
+        run: ./build.sh --out dist
+
+      - name: 生成 SHA-256 校验和
+        run: cd dist && sha256sum ./*.ttf ./*.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: 发布 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          gh release create "$tag" \
+            --verify-tag \
+            --title "CodeNewRoman WenKai ${tag#v}" \
+            --generate-notes \
+            dist/*.ttf dist/*.zip dist/SHA256SUMS.txt LICENSE-OFL.txt ATTRIBUTION.md
