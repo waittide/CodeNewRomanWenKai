@@ -2,18 +2,22 @@
 # 一键构建 CodeNewRoman WenKai 字体族:
 #   等宽族   CodeNewRoman WenKai Mono  ← 拉丁用 Nerd Fonts Mono 源，缩到 1024/2048 半格网格
 #   比例族   CodeNewRoman WenKai       ← 拉丁用 Nerd Fonts Propo 源，保持原生比例宽度
-# 两族各 4 个面（Regular/Light/Bold/Italic），都含 汉字/假名/谚文/注音 + 彩色 emoji(COLRv0)
+# 两族各 6 个面（Light/Regular/Bold × 直立/倾斜），都含 汉字/假名/谚文/注音。
+# 不含 emoji：彩色 emoji 跨平台差异大且吃满 maxp.numGlyphs，交给系统 emoji 字体 fallback。
+#
+# 三层目录：src/original/ 原始下载 → src/middle/ 中间产物 → src/final/ 最终字体。
 #
 # 用法: ./build.sh [选项]
-#   -o, --out DIR      输出目录（默认 <repo>/dist）
-#   --styles LIST      只构建这些面，逗号分隔（默认 Regular,Light,Bold,Italic）
+#   -o, --out DIR      输出目录（默认 <repo>/src/final）
+#   --styles LIST      只构建这些面，逗号分隔
+#                      （默认 Light,Regular,Bold,LightItalic,Italic,BoldItalic）
 #   --families LIST    只构建这些族，逗号分隔 mono,propo（默认两个都建）
-#   --budget N         CJK 字形预算，越大汉字覆盖越全、体积越大（默认 38500）
+#   --budget N         CJK 字形预算，越大汉字覆盖越全、体积越大（默认 52000 = 全收）
 #   --version V        写入字体的版本号（默认取 git tag，取不到则 1.0.0）
 #   --install          构建后安装到 --install-dir 并刷新 fontconfig
 #   --install-dir DIR  安装目录（默认 ~/.local/share/fonts/CodeNewRomanWenKai）
-#   --skip-parts       复用已有 parts/，不重新生成中间产物
-#   --extra-emoji      parts 阶段额外生成 Noto 变体（需先 ./fetch-sources.sh --extra）
+#   --skip-original    跳过源字体校验/下载（src/original/ 已就绪时用）
+#   --skip-middle      复用已有 src/middle/，不重新生成中间产物
 #   --no-zip           不打包发布用 zip
 #   --no-check         跳过 check_font.py 产物校验
 #   -h, --help         显示本帮助
@@ -22,19 +26,19 @@
 set -euo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OUT="$SELF_DIR/dist"
-STYLES_CSV="Regular,Light,Bold,Italic"
+OUT="$SELF_DIR/src/final"
+STYLES_CSV="Light,Regular,Bold,LightItalic,Italic,BoldItalic"
 FAMILIES_CSV="mono,propo"
-BUDGET=38500
+BUDGET=52000
 VERSION=""
 INSTALL=0
 INSTALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/CodeNewRomanWenKai"
-SKIP_PARTS=0
-EXTRA_EMOJI=0
+SKIP_ORIGINAL=0
+SKIP_MIDDLE=0
 MAKE_ZIP=1
 DO_CHECK=1
 
-usage() { sed -n '2,24p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,25p' "$0"; exit "${1:-0}"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -45,8 +49,8 @@ while [ $# -gt 0 ]; do
     --version) VERSION="${2:?--version 需要一个版本号}"; shift ;;
     --install) INSTALL=1 ;;
     --install-dir) INSTALL_DIR="${2:?--install-dir 需要一个目录参数}"; shift ;;
-    --skip-parts) SKIP_PARTS=1 ;;
-    --extra-emoji) EXTRA_EMOJI=1 ;;
+    --skip-original) SKIP_ORIGINAL=1 ;;
+    --skip-middle) SKIP_MIDDLE=1 ;;
     --no-zip) MAKE_ZIP=0 ;;
     --no-check) DO_CHECK=0 ;;
     -h|--help) usage 0 ;;
@@ -59,8 +63,8 @@ IFS=',' read -r -a STYLES <<<"$STYLES_CSV"
 IFS=',' read -r -a FAMILIES <<<"$FAMILIES_CSV"
 for s in "${STYLES[@]}"; do
   case "$s" in
-    Regular|Light|Bold|Italic) ;;
-    *) echo "未知字重: $s（可选 Regular/Light/Bold/Italic）" >&2; exit 2 ;;
+    Light|Regular|Bold|LightItalic|Italic|BoldItalic) ;;
+    *) echo "未知字重: $s（可选 Light/Regular/Bold/LightItalic/Italic/BoldItalic）" >&2; exit 2 ;;
   esac
 done
 for f in "${FAMILIES[@]}"; do
@@ -91,24 +95,20 @@ if ! "$PY" -c 'import fontTools' >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------- 源字体
-if [ "$EXTRA_EMOJI" = 1 ]; then
-  "$SELF_DIR/fetch-sources.sh" --extra --check >/dev/null 2>&1 || "$SELF_DIR/fetch-sources.sh" --extra
-else
+if [ "$SKIP_ORIGINAL" = 0 ]; then
   "$SELF_DIR/fetch-sources.sh" --check >/dev/null 2>&1 || "$SELF_DIR/fetch-sources.sh"
 fi
 
 # ---------------------------------------------------------------- 中间产物
-if [ "$SKIP_PARTS" = 0 ]; then
-  echo "== 生成中间产物 parts/（拉丁转曲 + 文楷缩放 + emoji 归一）"
-  if [ "$EXTRA_EMOJI" = 1 ]; then
-    "$PY" "$SELF_DIR/build_font.py" parts --partdir "$SELF_DIR/parts" --sources "$SELF_DIR/src" --extra-emoji
-  else
-    "$PY" "$SELF_DIR/build_font.py" parts --partdir "$SELF_DIR/parts" --sources "$SELF_DIR/src"
-  fi
+if [ "$SKIP_MIDDLE" = 0 ]; then
+  echo "== 生成中间产物 src/middle/（转曲 + 补字重/斜体）"
+  "$PY" "$SELF_DIR/build_font.py" middle \
+    --origdir "$SELF_DIR/src/original" --middledir "$SELF_DIR/src/middle"
 fi
 
 # ---------------------------------------------------------------- 合并
 mkdir -p "$OUT"
+BUILT=()
 for fam in "${FAMILIES[@]}"; do
   case "$fam" in
     mono) FAMILY_NAME="CodeNewRoman WenKai Mono"; SUFFIX="CodeNewRomanWenKaiMono" ;;
@@ -118,13 +118,14 @@ for fam in "${FAMILIES[@]}"; do
     out="$OUT/$SUFFIX-$style.ttf"
     echo "== 合并 $FAMILY_NAME $style -> $out"
     "$PY" "$SELF_DIR/build_font.py" merge \
-      --partdir "$SELF_DIR/parts" \
+      --middledir "$SELF_DIR/src/middle" \
       --style "$style" --latin "$fam" --family "$FAMILY_NAME" \
-      --emoji twemoji --cjk-budget "$BUDGET" --version "$VERSION" --out "$out"
+      --cjk-budget "$BUDGET" --version "$VERSION" --out "$out"
     if [ "$DO_CHECK" = 1 ]; then
       "$PY" "$SELF_DIR/check_font.py" "$out" \
         --family "$FAMILY_NAME" --style "$style" --latin "$fam" --version "$VERSION"
     fi
+    BUILT+=("$out")
   done
 done
 
@@ -134,7 +135,8 @@ if [ "$MAKE_ZIP" = 1 ]; then
   rm -f "$ZIP"
   # 用 Python 的 zipfile 而不是 zip 命令：少一个外部依赖，且所有平台行为一致。
   # 压缩包里带上字体许可文件 —— OFL 要求分发时随附许可证全文。
-  "$PY" - "$ZIP" "$OUT"/*.ttf "$SELF_DIR/LICENSE-OFL.txt" "$SELF_DIR/ATTRIBUTION.md" <<'PY'
+  # 只打包本次构建出的面（$OUT 里可能还有上一次构建的旧文件）
+  "$PY" - "$ZIP" "${BUILT[@]}" "$SELF_DIR/LICENSE-OFL.txt" "$SELF_DIR/ATTRIBUTION.md" <<'PY'
 import sys
 import zipfile
 
@@ -149,7 +151,7 @@ fi
 # ---------------------------------------------------------------- 安装
 if [ "$INSTALL" = 1 ]; then
   mkdir -p "$INSTALL_DIR"
-  cp "$OUT"/*.ttf "$INSTALL_DIR/"
+  cp "${BUILT[@]}" "$INSTALL_DIR/"
   if command -v fc-cache >/dev/null 2>&1; then
     fc-cache -f "$INSTALL_DIR" >/dev/null
   fi
@@ -159,9 +161,9 @@ fi
 # ---------------------------------------------------------------- 汇总
 echo
 echo "产物（版本 $VERSION，CJK 预算 $BUDGET）:"
-for f in "$OUT"/*.ttf; do
+for f in "${BUILT[@]}"; do
   printf '  %s  %s KB\n' "$(basename "$f")" "$(( $(wc -c <"$f") / 1024 ))"
 done
-if [ -f "$ZIP" ]; then
+if [ "$MAKE_ZIP" = 1 ] && [ -f "$ZIP" ]; then
   printf '  %s  %s KB\n' "$(basename "$ZIP")" "$(( $(wc -c <"$ZIP") / 1024 ))"
 fi

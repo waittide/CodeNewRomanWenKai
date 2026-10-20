@@ -1,9 +1,6 @@
-# 上游源字体（由 ./fetch-sources.sh 下载到 src/，不入库）
+# 上游源字体 + 中间产物 + 最终字体（都可重新生成，不入库）
 /src/
-# 中间产物（由 build_font.py parts 生成）
-/parts/
-# 构建输出
-/dist/
+
 *.zip
 
 # Python

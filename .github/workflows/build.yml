@@ -1,6 +1,6 @@
 name: Build check
 
-# 冒烟：拉源字体 -> 构建一个面 -> 用 check_font.py 验关键不变量。
+# 冒烟：拉源字体 -> 走完 original/middle/merge 全流程 -> 用 check_font.py 验关键不变量。
 on:
   push:
     branches: [main]
@@ -27,7 +27,7 @@ jobs:
       - name: 缓存上游源字体（键为 fetch-sources.sh 的内容）
         uses: actions/cache@v6
         with:
-          path: src
+          path: src/original
           key: sources-${{ hashFiles('fetch-sources.sh') }}
 
       - name: 安装构建依赖
@@ -36,14 +36,15 @@ jobs:
       - name: 拉取并逐文件校验上游源字体
         run: ./fetch-sources.sh
 
-      # 只建一个面：parts 阶段（拉丁转曲 + 文楷缩放 + emoji 归一）是主要耗时，
-      # 一个面足以覆盖它；8 个面的完整构建交给 release.yml。
+      # 只建一个面：middle 阶段（拉丁转曲 + 文楷缩放 + 补字重/斜体）是主要耗时，
+      # 一个面足以覆盖它（middle 本身仍会生成全部 24 个中间产物）；
+      # 12 个面的完整构建交给 release.yml。
       - name: 构建并自检 CodeNewRoman WenKai Mono Regular
-        run: ./build.sh --out dist --families mono --styles Regular --no-zip
+        run: ./build.sh --families mono --styles Regular --no-zip
 
       - name: 上传产物（便于人工比对）
         uses: actions/upload-artifact@v7
         with:
           name: CodeNewRomanWenKaiMono-Regular
-          path: dist/
+          path: src/final/
           retention-days: 7
