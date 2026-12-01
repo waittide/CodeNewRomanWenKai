@@ -4,34 +4,40 @@ name: Build check
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - Dockerfile.ci-builder
+      - .github/workflows/ci-image.yml
+      - "**.md"
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   build:
     name: 构建冒烟测试
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    container:
+      image: ghcr.io/waittide/codenewromanwenkai-ci:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
       - name: 缓存上游源字体（键为 fetch-sources.sh 的内容）
-        uses: actions/cache@v6
+        uses: actions/cache@v4
         with:
           path: src/original
           key: sources-${{ hashFiles('fetch-sources.sh') }}
-
-      - name: 安装构建依赖
-        run: pip install -r requirements.txt
 
       - name: 拉取并逐文件校验上游源字体
         run: ./fetch-sources.sh
@@ -43,7 +49,7 @@ jobs:
         run: ./build.sh --families mono --styles Regular --no-zip
 
       - name: 上传产物（便于人工比对）
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: CodeNewRomanWenKaiMono-Regular
           path: src/final/
