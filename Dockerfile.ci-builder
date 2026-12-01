@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     zip \
     unzip \
+    xz-utils \
     gh \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*'
