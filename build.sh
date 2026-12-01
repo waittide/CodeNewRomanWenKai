@@ -87,11 +87,15 @@ VERSION="${VERSION:-1.0.0}"
 # ---------------------------------------------------------------- Python 环境
 PY="$SELF_DIR/.venv/bin/python"
 if ! "$PY" -c 'import fontTools' >/dev/null 2>&1; then
-  echo "== 准备 Python 环境（.venv + fontTools）"
-  rm -rf "$SELF_DIR/.venv"
-  python3 -m venv "$SELF_DIR/.venv"
-  "$SELF_DIR/.venv/bin/pip" install -q --upgrade pip
-  "$SELF_DIR/.venv/bin/pip" install -q -r "$SELF_DIR/requirements.txt"
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import fontTools' >/dev/null 2>&1; then
+    PY="$(command -v python3)"
+  else
+    echo "== 准备 Python 环境（.venv + fontTools）"
+    rm -rf "$SELF_DIR/.venv"
+    python3 -m venv "$SELF_DIR/.venv"
+    "$SELF_DIR/.venv/bin/pip" install -q --upgrade pip
+    "$SELF_DIR/.venv/bin/pip" install -q -r "$SELF_DIR/requirements.txt"
+  fi
 fi
 
 # ---------------------------------------------------------------- 源字体
